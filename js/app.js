@@ -10,6 +10,26 @@ class HockeyTimerApp {
     this.audio = null;
     this.settings = null;
     this.ui = null;
+    this._wakeLock = null;
+  }
+
+  async _acquireWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      this._wakeLock = await navigator.wakeLock.request('screen');
+      this._wakeLock.addEventListener('release', () => {
+        this._wakeLock = null;
+      });
+    } catch (e) {
+      // Wake lock may be denied (e.g. battery saver mode) — not critical
+    }
+  }
+
+  async _releaseWakeLock() {
+    if (this._wakeLock) {
+      await this._wakeLock.release();
+      this._wakeLock = null;
+    }
   }
 
   async initialize() {
@@ -57,6 +77,7 @@ class HockeyTimerApp {
       if (this.settings.get('playFinalSound')) {
         this._playFinalSound();
       }
+      this._releaseWakeLock();
     };
 
     this.timer.onStateChange = (state) => {
@@ -78,18 +99,22 @@ class HockeyTimerApp {
           }
         }
         this.timer.start();
+        await this._acquireWakeLock();
       },
 
-      onResume: () => {
+      onResume: async () => {
         this.timer.resume();
+        await this._acquireWakeLock();
       },
 
-      onPause: () => {
+      onPause: async () => {
         this.timer.pause();
+        await this._releaseWakeLock();
       },
 
-      onStop: () => {
+      onStop: async () => {
         this.timer.stop();
+        await this._releaseWakeLock();
       },
 
       onReset: () => {
